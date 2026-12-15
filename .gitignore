@@ -1,0 +1,21 @@
+# Dependency folder
+node_modules/
+
+# Environment variables — JANGAN pernah commit file ini!
+.env
+
+# Sesi WhatsApp Web (berisi kredensial login WA)
+.wwebjs_auth/
+.wwebjs_cache/
+
+# Log files
+*.log
+logs/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
