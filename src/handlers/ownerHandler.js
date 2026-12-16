@@ -13,6 +13,7 @@ const {
     listSertifikat, tambahSertifikat, cariSertifikatById, updateSertifikat, hapusSertifikat,
     listProject, cariProjectById, tambahProject, updateProject, hapusProject,
     listExperience, cariExperienceById, tambahExperience, updateExperience, hapusExperience,
+    reorderProject, reorderCertificate, reorderExperience,
 } = require('../services/portfolioService');
 
 const { tambahBanned, hapusBanned } = require('../services/banlistService');
@@ -61,6 +62,11 @@ const {
     msgExperienceDihapus,
     MSG_FORMAT_HEXP_SALAH,
     MSG_FORM_EXPERIENCE_TIDAK_VALID,
+    msgPilihUrutan,
+    msgUrutanBerhasil,
+    msgUrutanGagal,
+    msgFormatUrutanSalah,
+    MSG_BALASAN_URUTAN_SALAH,
 } = require('../utils/ownerMessages');
 
 const { MSG_ERROR_DB } = require('../utils/messages');
@@ -94,6 +100,8 @@ const POLA_BAN = /^!ban\s+(\d+)$/i;
 const POLA_UNBAN = /^!unban\s+(\d+)$/i;
 const POLA_EEXP = /^!eexp\s+(\d+)$/i;
 const POLA_HEXP = /^!hexp\s+(\d+)$/i;
+// Balasan mode interaktif !uproject / !usertif / !uexp: "ID UrutanBaru" (mis. "12 1")
+const POLA_BALASAN_URUTAN = /^(\d+)\s+(\d+)$/;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ENTRY POINT 1 — ROUTING PERINTAH OWNER
@@ -352,6 +360,13 @@ async function routeOwnerCommand(sock, rawMsg, waNumber, body, bodyLower, banlis
         return;
     }
 
+    // ── !uproject / !usertif / !uexp — atur urutan tampil (mode hybrid) ──
+    const jenisUrutan = deteksiJenisUrutan(bodyLower);
+    if (jenisUrutan) {
+        await handlePerintahUrutan(reply, waNumber, body, jenisUrutan);
+        return;
+    }
+
     // ── Tidak dikenali sebagai perintah owner ──────────────────────────
     await reply(MSG_OWNER_DITOLAK);
 }
@@ -401,6 +416,15 @@ async function continueOwnerSession(sock, rawMsg, waNumber, body) {
 
         case 'edit_exp':
             return await prosesEditExperience(reply, waNumber, body, session.id);
+
+        case 'reorder_project':
+            return await prosesReorder(reply, waNumber, body, 'project');
+
+        case 'reorder_sertif':
+            return await prosesReorder(reply, waNumber, body, 'sertifikat');
+
+        case 'reorder_exp':
+            return await prosesReorder(reply, waNumber, body, 'experience');
 
         default:
             ownerSession.delete(waNumber);
@@ -535,6 +559,160 @@ async function prosesEditExperience(reply, waNumber, body, id) {
  */
 function isExperienceFormValid(parsed) {
     return EXPERIENCE_FIELDS.every((field) => Object.prototype.hasOwnProperty.call(parsed, field));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SUB-HANDLER: URUTAN TAMPIL (!uproject, !usertif, !uexp) — MODE HYBRID
+//
+//  • Direct     : "!uproject 12 1" → langsung pindahkan ID 12 ke urutan 1.
+//  • Interaktif : "!uproject" tanpa argumen → tampilkan daftar urutan saat ini,
+//    simpan sesi (mode reorder_*), lalu tunggu balasan "ID UrutanBaru"
+//    (mis. "12 1") atau "batal".
+//
+// Logika pindah/validasi/simpan ada di portfolioService (reorderProject,
+// reorderCertificate, reorderExperience); teks pesan ada di ownerMessages.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Peta per jenis data. Kunci = parameter `jenis` pada formatter pesan di
+ * ownerMessages ('project' | 'sertifikat' | 'experience').
+ *  - perintah : nama perintah owner
+ *  - mode     : nama mode sesi di ownerSession (dibaca continueOwnerSession)
+ *  - daftar   : fungsi ambil daftar terurut (untuk mode interaktif)
+ *  - reorder  : fungsi pindah urutan di portfolioService
+ */
+const REORDER_KONFIG = {
+    project:    { perintah: '!uproject', mode: 'reorder_project', daftar: listProject,    reorder: reorderProject },
+    sertifikat: { perintah: '!usertif',  mode: 'reorder_sertif',  daftar: listSertifikat, reorder: reorderCertificate },
+    experience: { perintah: '!uexp',     mode: 'reorder_exp',     daftar: listExperience, reorder: reorderExperience },
+};
+
+/**
+ * Petunjuk tambahan bila balasan di mode interaktif ditolak validasi
+ * (ID/urutan tidak valid). Sesi TETAP aktif, jadi Owner boleh langsung membalas lagi.
+ */
+const PETUNJUK_ULANGI_URUTAN = '\n\nBalas lagi dengan format *ID UrutanBaru*, atau ketik *batal* untuk membatalkan.';
+
+/**
+ * Kenali perintah urutan dari kata PERTAMA pesan (cocok persis).
+ * Contoh: "!uproject 12 1" → 'project'; "!uprojectx 1 2" → null.
+ *
+ * @param {string} bodyLower
+ * @returns {'project'|'sertifikat'|'experience'|null}
+ */
+function deteksiJenisUrutan(bodyLower) {
+    const perintah = bodyLower.trim().split(/\s+/)[0];
+    return Object.keys(REORDER_KONFIG).find((jenis) => REORDER_KONFIG[jenis].perintah === perintah) ?? null;
+}
+
+/**
+ * Titik masuk perintah urutan (dipanggil dari routeOwnerCommand).
+ *
+ *  - Tanpa argumen   → MODE INTERAKTIF: kirim daftar + instruksi, buka sesi.
+ *  - "[id] [urutan]" → MODE DIRECT: dua angka bulat, langsung dieksekusi.
+ *  - lainnya         → pesan format salah.
+ *
+ * @param {Function} reply
+ * @param {string} waNumber
+ * @param {string} body
+ * @param {'project'|'sertifikat'|'experience'} jenis
+ */
+async function handlePerintahUrutan(reply, waNumber, body, jenis) {
+    const cfg  = REORDER_KONFIG[jenis];
+    const args = body.trim().split(/\s+/).slice(1); // argumen setelah nama perintah
+
+    // ── MODE INTERAKTIF ──────────────────────────────────────────────
+    if (args.length === 0) {
+        const { rows, error } = await cfg.daftar();
+        if (error) { await reply(MSG_ERROR_DB); return; }
+
+        // Kurang dari 2 item → tidak ada yang bisa diurutkan, jangan buka sesi
+        if (rows.length >= 2) {
+            ownerSession.set(waNumber, { mode: cfg.mode });
+        }
+
+        await reply(msgPilihUrutan(jenis, rows));
+        return;
+    }
+
+    // ── MODE DIRECT: tepat dua argumen, keduanya angka ───────────────
+    if (args.length !== 2 || !/^\d+$/.test(args[0]) || !/^\d+$/.test(args[1])) {
+        await reply(msgFormatUrutanSalah(jenis));
+        return;
+    }
+
+    const { pesan } = await eksekusiReorder(waNumber, jenis, args[0], args[1], false);
+    await reply(pesan);
+}
+
+/**
+ * Jalankan reorder lalu susun pesan balasannya. Dipakai mode direct dan
+ * mode interaktif. Tidak mengirim pesan sendiri supaya pemanggil bisa
+ * menghapus sesi SEBELUM membalas (pola yang sama dengan sub-handler lain).
+ *
+ * @param {string} waNumber
+ * @param {'project'|'sertifikat'|'experience'} jenis
+ * @param {string} idMentah      - Digit hasil regex (mis. "12")
+ * @param {string} urutanMentah  - Digit hasil regex (mis. "1")
+ * @param {boolean} dalamSesi    - true jika dari balasan sesi interaktif
+ * @returns {Promise<{ status: 'ok'|'invalid'|'error', pesan: string }>}
+ */
+async function eksekusiReorder(waNumber, jenis, idMentah, urutanMentah, dalamSesi) {
+    const cfg    = REORDER_KONFIG[jenis];
+    const id     = parseInt(idMentah, 10);
+    const urutan = parseInt(urutanMentah, 10);
+
+    const hasil = await cfg.reorder(id, urutan);
+
+    if (hasil.error) {
+        return { status: 'error', pesan: MSG_ERROR_DB };
+    }
+
+    if (hasil.invalid) {
+        return {
+            status: 'invalid',
+            pesan:  msgUrutanGagal(hasil.invalid) + (dalamSesi ? PETUNJUK_ULANGI_URUTAN : ''),
+        };
+    }
+
+    console.info(`[ownerHandler] Urutan ${jenis} diubah | id=${id} | ${hasil.dari} → ${hasil.ke} | wa=${waNumber}`);
+    return { status: 'ok', pesan: msgUrutanBerhasil(jenis, hasil.item, hasil.dari, hasil.ke, hasil.rows) };
+}
+
+/**
+ * Lanjutan sesi mode interaktif: Owner membalas "ID UrutanBaru" atau "batal".
+ * ("!batal" sudah ditangani di continueOwnerSession untuk semua jenis sesi.)
+ *
+ *  • "batal"                → sesi dihapus, kirim konfirmasi pembatalan.
+ *  • format bukan 2 angka   → kirim petunjuk format; sesi TETAP aktif.
+ *  • ID/urutan tidak valid  → kirim pesan validasi; sesi TETAP aktif (boleh coba lagi).
+ *  • sukses / error DB      → sesi dihapus.
+ *
+ * @param {Function} reply
+ * @param {string} waNumber
+ * @param {string} body
+ * @param {'project'|'sertifikat'|'experience'} jenis
+ */
+async function prosesReorder(reply, waNumber, body, jenis) {
+    const teks = body.trim();
+
+    if (teks.toLowerCase() === 'batal') {
+        ownerSession.delete(waNumber);
+        await reply(MSG_BATAL_SESI);
+        return;
+    }
+
+    const match = teks.match(POLA_BALASAN_URUTAN);
+    if (!match) {
+        await reply(MSG_BALASAN_URUTAN_SALAH);
+        return;
+    }
+
+    const { status, pesan } = await eksekusiReorder(waNumber, jenis, match[1], match[2], true);
+
+    if (status !== 'invalid') ownerSession.delete(waNumber);
+
+    await reply(pesan);
 }
 
 module.exports = {
