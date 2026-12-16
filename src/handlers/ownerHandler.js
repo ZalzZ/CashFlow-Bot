@@ -464,7 +464,7 @@ async function handleRestart(reply, waNumber) {
     await reply(MSG_RESTART_MULAI);
     console.warn(`[ownerHandler] Memulai remote update & restart | wa=${waNumber}`);
 
-    exec('git pull origin main', { timeout: 30000 }, async (error, stdout, stderr) => {
+    exec('git fetch origin main && git reset --hard origin/main', { timeout: 30000 }, async (error, stdout, stderr) => {
         if (error) {
             isRestarting = false;
             const detailError = (stderr || error.message || 'Unknown git error').trim();
