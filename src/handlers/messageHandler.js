@@ -1,19 +1,19 @@
 'use strict';
 
 /**
- * src/handlers/messageHandler.js (Versi Baileys)
- * ─────────────────────────────────────────────────────────────
- * Pusat logika routing pesan WhatsApp.
+- src/handlers/messageHandler.js (Versi Baileys)
+- ─────────────────────────────────────────────────────────────
+- Pusat logika routing pesan WhatsApp.
  *
- * URUTAN INTERCEPTOR di handleMessage() — JANGAN diubah urutannya:
- *  [0] bannedNumbers.has() → silent return        (PALING ATAS — mutlak, tanpa kecuali)
- *  [1] ownerSession aktif?  → continueOwnerSession()  (lolos meski bot mati)
- *  [2] !owner / !sertif / dst (perintah owner) → cek is_owner → routeOwnerCommand()
- *  [3] !start / !stop      → handleKillSwitch()        (lolos meski bot mati)
- *  [4] !isBotActive         → silent return             (blokir semua pesan user umum)
- *  [5] pendingDeletions     → handleKonfirmasiHapus()
- *  [6] Routing normal       → handleUserBaru / handleUserTerdaftar
- * ─────────────────────────────────────────────────────────────
+- URUTAN INTERCEPTOR di handleMessage() — JANGAN diubah urutannya:
+-  [0] bannedNumbers.has() → silent return        (PALING ATAS — mutlak, tanpa kecuali)
+-  [1] ownerSession aktif?  → continueOwnerSession()  (lolos meski bot mati)
+-  [2] !owner / !sertif / dst (perintah owner) → cek is_owner → routeOwnerCommand()
+-  [3] !start / !stop      → handleKillSwitch()        (lolos meski bot mati)
+-  [4] !isBotActive         → silent return             (blokir semua pesan user umum)
+-  [5] pendingDeletions     → handleKonfirmasiHapus()
+-  [6] Routing normal       → handleUserBaru / handleUserTerdaftar
+- ─────────────────────────────────────────────────────────────
  */
 
 const { cekUserTerdaftar, daftarUser, cekIsOwner }                      = require('../services/userService');
@@ -39,6 +39,9 @@ const {
     msgHapusCollision,
 } = require('../utils/messages');
 
+// Waktu startup proses (detik Unix) untuk mengabaikan pesan lama saat bot baru menyala
+const BOT_START_TIME = Math.floor(Date.now() / 1000);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // STATE: BLACKLIST (bannedNumbers)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -47,10 +50,10 @@ const {
 const bannedNumbers = new Set();
 
 /**
- * Muat seluruh nomor dari tabel `banned_users` ke cache in-memory.
- * Dipanggil SATU KALI saat connection === 'open' di src/index.js.
+- Muat seluruh nomor dari tabel `banned_users` ke cache in-memory.
+- Dipanggil SATU KALI saat connection === 'open' di src/index.js.
  *
- * @returns {Promise<void>}
+- @returns {Promise<void>}
  */
 async function loadBannedUsers() {
     const { numbers, error } = await getAllBannedNumbers();
@@ -85,9 +88,9 @@ const pendingDeletions = new Map();
 let isBotActive = true;
 
 /**
- * Cek apakah user punya sesi hapus aktif yang BELUM kadaluarsa.
- * @param {string} waNumber
- * @returns {boolean}
+- Cek apakah user punya sesi hapus aktif yang BELUM kadaluarsa.
+- @param {string} waNumber
+- @returns {boolean}
  */
 function isPendingHapus(waNumber) {
     const entry = pendingDeletions.get(waNumber);
@@ -107,9 +110,9 @@ function isPendingHapus(waNumber) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Ekstrak teks pesan dari struktur proto Baileys (termasuk pesan disappearing/ephemeral).
- * @param {object} rawMsg
- * @returns {string}
+- Ekstrak teks pesan dari struktur proto Baileys (termasuk pesan disappearing/ephemeral).
+- @param {object} rawMsg
+- @returns {string}
  */
 function extractMessageText(rawMsg) {
     let content = rawMsg?.message;
@@ -135,10 +138,10 @@ function extractMessageText(rawMsg) {
 }
 
 /**
- * Ubah JID Baileys (@s.whatsapp.net / @lid via remoteJidAlt) ke format @c.us
- * agar kompatibel dengan data existing di Supabase & ownerHandler.
- * @param {object} rawMsg
- * @returns {string}
+- Ubah JID Baileys (@s.whatsapp.net / @lid via remoteJidAlt) ke format @c.us
+- agar kompatibel dengan data existing di Supabase & ownerHandler.
+- @param {object} rawMsg
+- @returns {string}
  */
 function resolveWaNumber(rawMsg) {
     const rawJid = rawMsg?.key?.remoteJidAlt || rawMsg?.key?.remoteJid || '';
@@ -174,11 +177,12 @@ const OWNER_COMMAND_PREFIXES = [
     '!ban',
     '!unban',
     '!logs',
+    '!restart',
 ];
 
 /**
- * @param {string} bodyLower
- * @returns {boolean}
+- @param {string} bodyLower
+- @returns {boolean}
  */
 function isOwnerCommand(bodyLower) {
     return OWNER_COMMAND_PREFIXES.some((prefix) => bodyLower.startsWith(prefix));
@@ -191,10 +195,10 @@ const POLA_HAPUS = /^!hapus\s+([0-9a-f]{8})$/i;
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Proses utama setiap pesan masuk dari Baileys.
+- Proses utama setiap pesan masuk dari Baileys.
  *
- * @param {import('baileys').WASocket} sock
- * @param {import('baileys').WAMessage} rawMsg
+- @param {import('baileys').WASocket} sock
+- @param {import('baileys').WAMessage} rawMsg
  */
 async function handleMessage(sock, rawMsg) {
     // ── Guard: abaikan pesan dari bot sendiri & pesan grup ──────────────
@@ -202,6 +206,13 @@ async function handleMessage(sock, rawMsg) {
 
     const chatJid = rawMsg.key.remoteJid || '';
     if (!chatJid || chatJid.endsWith('@g.us') || chatJid === 'status@broadcast') return;
+
+    // ── Guard: abaikan pesan lama sebelum bot menyala (cegah loop !restart) ──
+    const rawTs = rawMsg.messageTimestamp;
+    const msgTimestamp = rawTs && typeof rawTs.toNumber === 'function'
+        ? rawTs.toNumber()
+        : Number(rawTs || 0);
+    if (msgTimestamp > 0 && msgTimestamp < BOT_START_TIME - 2) return;
 
     const waNumber  = resolveWaNumber(rawMsg);
     const body      = extractMessageText(rawMsg).trim();

@@ -1,13 +1,15 @@
 'use strict';
 
 /**
- * src/handlers/ownerHandler.js (Versi Baileys)
- * ─────────────────────────────────────────────────────────────
- * Semua logika untuk fitur khusus Owner: kelola konten website
- * portofolio (tabel `certificates` dan `projects` di database
- * Supabase KEDUA — lihat src/config/portfolioSupabase.js).
- * ─────────────────────────────────────────────────────────────
+- src/handlers/ownerHandler.js (Versi Baileys)
+- ─────────────────────────────────────────────────────────────
+- Semua logika untuk fitur khusus Owner: kelola konten website
+- portofolio (tabel `certificates` dan `projects` di database
+- Supabase KEDUA — lihat src/config/portfolioSupabase.js).
+- ─────────────────────────────────────────────────────────────
  */
+
+const { exec } = require('child_process');
 
 const {
     listSertifikat, tambahSertifikat, cariSertifikatById, updateSertifikat, hapusSertifikat,
@@ -48,6 +50,9 @@ const {
     MSG_FORM_TIDAK_VALID,
     msgSystemLogs,
     msgLogsGagal,
+    MSG_RESTART_MULAI,
+    msgRestartBerhasil,
+    msgRestartGagal,
     MSG_FORMAT_BAN_SALAH,
     MSG_FORMAT_UNBAN_SALAH,
     msgBanBerhasil,
@@ -72,17 +77,20 @@ const {
 const { MSG_ERROR_DB } = require('../utils/messages');
 
 // ─────────────────────────────────────────────────────────────────────────────
-// STATE: OWNER SESSION (module scope)
+// STATE: OWNER SESSION & RESTART LOCK (module scope)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** @type {Map<string, {mode: string, id?: number}>} */
 const ownerSession = new Map();
 
+/** @type {boolean} */
+let isRestarting = false;
+
 /**
- * Cek apakah waNumber sedang berada di tengah sesi input owner.
+- Cek apakah waNumber sedang berada di tengah sesi input owner.
  *
- * @param {string} waNumber
- * @returns {boolean}
+- @param {string} waNumber
+- @returns {boolean}
  */
 function isOwnerSessionActive(waNumber) {
     return ownerSession.has(waNumber);
@@ -108,12 +116,12 @@ const POLA_BALASAN_URUTAN = /^(\d+)\s+(\d+)$/;
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * @param {import('baileys').WASocket} sock
- * @param {import('baileys').WAMessage} rawMsg
- * @param {string} waNumber
- * @param {string} body
- * @param {string} bodyLower
- * @param {{add: Function, delete: Function}} banlistCache
+- @param {import('baileys').WASocket} sock
+- @param {import('baileys').WAMessage} rawMsg
+- @param {string} waNumber
+- @param {string} body
+- @param {string} bodyLower
+- @param {{add: Function, delete: Function}} banlistCache
  */
 async function routeOwnerCommand(sock, rawMsg, waNumber, body, bodyLower, banlistCache) {
     const chatJid = rawMsg.key.remoteJid;
@@ -301,6 +309,12 @@ async function routeOwnerCommand(sock, rawMsg, waNumber, body, bodyLower, banlis
         return;
     }
 
+    // ── !restart — tarik update dari GitHub & restart container ─────────
+    if (bodyLower === '!restart') {
+        await handleRestart(reply, waNumber);
+        return;
+    }
+
     // ── !exp — list experience ───────────────────────────────────────────
     if (bodyLower === '!exp') {
         const { rows, error } = await listExperience();
@@ -376,10 +390,10 @@ async function routeOwnerCommand(sock, rawMsg, waNumber, body, bodyLower, banlis
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * @param {import('baileys').WASocket} sock
- * @param {import('baileys').WAMessage} rawMsg
- * @param {string} waNumber
- * @param {string} body
+- @param {import('baileys').WASocket} sock
+- @param {import('baileys').WAMessage} rawMsg
+- @param {string} waNumber
+- @param {string} body
  */
 async function continueOwnerSession(sock, rawMsg, waNumber, body) {
     const chatJid = rawMsg.key.remoteJid;
@@ -430,6 +444,48 @@ async function continueOwnerSession(sock, rawMsg, waNumber, body) {
             ownerSession.delete(waNumber);
             await reply(MSG_TIDAK_ADA_SESI);
     }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SUB-HANDLER: REMOTE UPDATE & RESTART (!restart)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+- Tarik pembaruan terbaru dari branch main GitHub lalu keluar dengan kode 1
+- agar container Pterodactyl / process manager otomatis merestart bot.
+ *
+- @param {Function} reply
+- @param {string} waNumber
+ */
+async function handleRestart(reply, waNumber) {
+    if (isRestarting) return;
+    isRestarting = true;
+
+    await reply(MSG_RESTART_MULAI);
+    console.warn(`[ownerHandler] Memulai remote update & restart | wa=${waNumber}`);
+
+    exec('git pull origin main', { timeout: 30000 }, async (error, stdout, stderr) => {
+        if (error) {
+            isRestarting = false;
+            const detailError = (stderr || error.message || 'Unknown git error').trim();
+            console.error(`[ownerHandler] Gagal git pull saat !restart | wa=${waNumber} | error=${detailError}`);
+            await reply(msgRestartGagal(detailError));
+            return;
+        }
+
+        const output = (stdout || '').trim() || 'Already up to date.';
+        console.info(`[ownerHandler] Git pull berhasil | output="${output}" | Merestart proses...`);
+
+        try {
+            await reply(msgRestartBerhasil(output));
+        } catch (sendErr) {
+            console.error('[ownerHandler] Gagal kirim konfirmasi restart:', sendErr.message);
+        }
+
+        setTimeout(() => {
+            process.exit(1);
+        }, 1500);
+    });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -552,10 +608,10 @@ async function prosesEditExperience(reply, waNumber, body, id) {
 }
 
 /**
- * Validasi minimal hasil parsing form experience: semua field template
- * harus muncul sebagai key (bukan sekadar kosong). Jika Owner menghapus
- * sebuah baris field, atau menaruh field di bawah "Description:", key itu
- * tidak akan ada → form ditolak.
+- Validasi minimal hasil parsing form experience: semua field template
+- harus muncul sebagai key (bukan sekadar kosong). Jika Owner menghapus
+- sebuah baris field, atau menaruh field di bawah "Description:", key itu
+- tidak akan ada → form ditolak.
  */
 function isExperienceFormValid(parsed) {
     return EXPERIENCE_FIELDS.every((field) => Object.prototype.hasOwnProperty.call(parsed, field));
@@ -574,12 +630,12 @@ function isExperienceFormValid(parsed) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Peta per jenis data. Kunci = parameter `jenis` pada formatter pesan di
- * ownerMessages ('project' | 'sertifikat' | 'experience').
- *  - perintah : nama perintah owner
- *  - mode     : nama mode sesi di ownerSession (dibaca continueOwnerSession)
- *  - daftar   : fungsi ambil daftar terurut (untuk mode interaktif)
- *  - reorder  : fungsi pindah urutan di portfolioService
+- Peta per jenis data. Kunci = parameter `jenis` pada formatter pesan di
+- ownerMessages ('project' | 'sertifikat' | 'experience').
+-  - perintah : nama perintah owner
+-  - mode     : nama mode sesi di ownerSession (dibaca continueOwnerSession)
+-  - daftar   : fungsi ambil daftar terurut (untuk mode interaktif)
+-  - reorder  : fungsi pindah urutan di portfolioService
  */
 const REORDER_KONFIG = {
     project:    { perintah: '!uproject', mode: 'reorder_project', daftar: listProject,    reorder: reorderProject },
@@ -588,17 +644,17 @@ const REORDER_KONFIG = {
 };
 
 /**
- * Petunjuk tambahan bila balasan di mode interaktif ditolak validasi
- * (ID/urutan tidak valid). Sesi TETAP aktif, jadi Owner boleh langsung membalas lagi.
+- Petunjuk tambahan bila balasan di mode interaktif ditolak validasi
+- (ID/urutan tidak valid). Sesi TETAP aktif, jadi Owner boleh langsung membalas lagi.
  */
 const PETUNJUK_ULANGI_URUTAN = '\n\nBalas lagi dengan format *ID UrutanBaru*, atau ketik *batal* untuk membatalkan.';
 
 /**
- * Kenali perintah urutan dari kata PERTAMA pesan (cocok persis).
- * Contoh: "!uproject 12 1" → 'project'; "!uprojectx 1 2" → null.
+- Kenali perintah urutan dari kata PERTAMA pesan (cocok persis).
+- Contoh: "!uproject 12 1" → 'project'; "!uprojectx 1 2" → null.
  *
- * @param {string} bodyLower
- * @returns {'project'|'sertifikat'|'experience'|null}
+- @param {string} bodyLower
+- @returns {'project'|'sertifikat'|'experience'|null}
  */
 function deteksiJenisUrutan(bodyLower) {
     const perintah = bodyLower.trim().split(/\s+/)[0];
@@ -606,16 +662,16 @@ function deteksiJenisUrutan(bodyLower) {
 }
 
 /**
- * Titik masuk perintah urutan (dipanggil dari routeOwnerCommand).
+- Titik masuk perintah urutan (dipanggil dari routeOwnerCommand).
  *
- *  - Tanpa argumen   → MODE INTERAKTIF: kirim daftar + instruksi, buka sesi.
- *  - "[id] [urutan]" → MODE DIRECT: dua angka bulat, langsung dieksekusi.
- *  - lainnya         → pesan format salah.
+-  - Tanpa argumen   → MODE INTERAKTIF: kirim daftar + instruksi, buka sesi.
+-  - "[id] [urutan]" → MODE DIRECT: dua angka bulat, langsung dieksekusi.
+-  - lainnya         → pesan format salah.
  *
- * @param {Function} reply
- * @param {string} waNumber
- * @param {string} body
- * @param {'project'|'sertifikat'|'experience'} jenis
+- @param {Function} reply
+- @param {string} waNumber
+- @param {string} body
+- @param {'project'|'sertifikat'|'experience'} jenis
  */
 async function handlePerintahUrutan(reply, waNumber, body, jenis) {
     const cfg  = REORDER_KONFIG[jenis];
@@ -646,16 +702,16 @@ async function handlePerintahUrutan(reply, waNumber, body, jenis) {
 }
 
 /**
- * Jalankan reorder lalu susun pesan balasannya. Dipakai mode direct dan
- * mode interaktif. Tidak mengirim pesan sendiri supaya pemanggil bisa
- * menghapus sesi SEBELUM membalas (pola yang sama dengan sub-handler lain).
+- Jalankan reorder lalu susun pesan balasannya. Dipakai mode direct dan
+- mode interaktif. Tidak mengirim pesan sendiri supaya pemanggil bisa
+- menghapus sesi SEBELUM membalas (pola yang sama dengan sub-handler lain).
  *
- * @param {string} waNumber
- * @param {'project'|'sertifikat'|'experience'} jenis
- * @param {string} idMentah      - Digit hasil regex (mis. "12")
- * @param {string} urutanMentah  - Digit hasil regex (mis. "1")
- * @param {boolean} dalamSesi    - true jika dari balasan sesi interaktif
- * @returns {Promise<{ status: 'ok'|'invalid'|'error', pesan: string }>}
+- @param {string} waNumber
+- @param {'project'|'sertifikat'|'experience'} jenis
+- @param {string} idMentah      - Digit hasil regex (mis. "12")
+- @param {string} urutanMentah  - Digit hasil regex (mis. "1")
+- @param {boolean} dalamSesi    - true jika dari balasan sesi interaktif
+- @returns {Promise<{ status: 'ok'|'invalid'|'error', pesan: string }>}
  */
 async function eksekusiReorder(waNumber, jenis, idMentah, urutanMentah, dalamSesi) {
     const cfg    = REORDER_KONFIG[jenis];
@@ -680,18 +736,18 @@ async function eksekusiReorder(waNumber, jenis, idMentah, urutanMentah, dalamSes
 }
 
 /**
- * Lanjutan sesi mode interaktif: Owner membalas "ID UrutanBaru" atau "batal".
- * ("!batal" sudah ditangani di continueOwnerSession untuk semua jenis sesi.)
+- Lanjutan sesi mode interaktif: Owner membalas "ID UrutanBaru" atau "batal".
+- ("!batal" sudah ditangani di continueOwnerSession untuk semua jenis sesi.)
  *
- *  • "batal"                → sesi dihapus, kirim konfirmasi pembatalan.
- *  • format bukan 2 angka   → kirim petunjuk format; sesi TETAP aktif.
- *  • ID/urutan tidak valid  → kirim pesan validasi; sesi TETAP aktif (boleh coba lagi).
- *  • sukses / error DB      → sesi dihapus.
+-  • "batal"                → sesi dihapus, kirim konfirmasi pembatalan.
+-  • format bukan 2 angka   → kirim petunjuk format; sesi TETAP aktif.
+-  • ID/urutan tidak valid  → kirim pesan validasi; sesi TETAP aktif (boleh coba lagi).
+-  • sukses / error DB      → sesi dihapus.
  *
- * @param {Function} reply
- * @param {string} waNumber
- * @param {string} body
- * @param {'project'|'sertifikat'|'experience'} jenis
+- @param {Function} reply
+- @param {string} waNumber
+- @param {string} body
+- @param {'project'|'sertifikat'|'experience'} jenis
  */
 async function prosesReorder(reply, waNumber, body, jenis) {
     const teks = body.trim();

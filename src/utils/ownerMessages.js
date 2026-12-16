@@ -1,12 +1,12 @@
 'use strict';
 
 /**
- * src/utils/ownerMessages.js
- * ─────────────────────────────────────────────────────────────
- * Template pesan khusus untuk fitur Owner (!owner, !sertif,
- * !aproject, dst). Dipisah dari utils/messages.js agar domain
- * "user biasa" dan "owner" tidak campur dalam satu file besar.
- * ─────────────────────────────────────────────────────────────
+- src/utils/ownerMessages.js
+- ─────────────────────────────────────────────────────────────
+- Template pesan khusus untuk fitur Owner (!owner, !sertif,
+- !aproject, dst). Dipisah dari utils/messages.js agar domain
+- "user biasa" dan "owner" tidak campur dalam satu file besar.
+- ─────────────────────────────────────────────────────────────
  */
 
 const { formatTanggalRingkas } = require('./formatter');
@@ -20,40 +20,41 @@ const MSG_OWNER_MENU = `🔐 *MENU OWNER*
 ━━━━━━━━━━━━━━━━━━━━━━━━
 
 *📜 Sertifikat*
-• \`!sertif\`        — Lihat daftar sertifikat
-• \`!asertif\`        — Tambah sertifikat baru
-• \`!esertif [id]\`   — Edit sertifikat (mis. \`!esertif 15\`)
-• \`!hsertif [id]\`   — Hapus sertifikat (mis. \`!hsertif 15\`)
+- \`!sertif\`        — Lihat daftar sertifikat
+- \`!asertif\`        — Tambah sertifikat baru
+- \`!esertif [id]\`   — Edit sertifikat (mis. \`!esertif 15\`)
+- \`!hsertif [id]\`   — Hapus sertifikat (mis. \`!hsertif 15\`)
 
 *💼 Project*
-• \`!project\`        — Lihat daftar project
-• \`!aproject\`        — Tambah project baru
-• \`!eproject [id]\`   — Edit project (mis. \`!eproject 3\`)
-• \`!hproject [id]\`   — Hapus project (mis. \`!hproject 3\`)
+- \`!project\`        — Lihat daftar project
+- \`!aproject\`        — Tambah project baru
+- \`!eproject [id]\`   — Edit project (mis. \`!eproject 3\`)
+- \`!hproject [id]\`   — Hapus project (mis. \`!hproject 3\`)
 
 *🧳 Experience*
-• \`!exp\`            — Lihat daftar experience
-• \`!aexp\`            — Tambah experience baru
-• \`!eexp [id]\`       — Edit experience (mis. \`!eexp 2\`)
-• \`!hexp [id]\`       — Hapus experience (mis. \`!hexp 2\`)
+- \`!exp\`            — Lihat daftar experience
+- \`!aexp\`            — Tambah experience baru
+- \`!eexp [id]\`       — Edit experience (mis. \`!eexp 2\`)
+- \`!hexp [id]\`       — Hapus experience (mis. \`!hexp 2\`)
 
 *🔢 Urutan Tampil*
-• \`!uproject [id] [urutan]\` — Atur urutan project (mis. \`!uproject 3 1\`)
-• \`!usertif [id] [urutan]\`  — Atur urutan sertifikat (mis. \`!usertif 15 1\`)
-• \`!uexp [id] [urutan]\`     — Atur urutan experience (mis. \`!uexp 2 1\`)
+- \`!uproject [id] [urutan]\` — Atur urutan project (mis. \`!uproject 3 1\`)
+- \`!usertif [id] [urutan]\`  — Atur urutan sertifikat (mis. \`!usertif 15 1\`)
+- \`!uexp [id] [urutan]\`     — Atur urutan experience (mis. \`!uexp 2 1\`)
 [id] = ID item, [urutan] = nomor posisi tujuan (1 = paling atas).
 Tanpa argumen (mis. \`!uproject\`) = mode interaktif: bot menampilkan daftar, lalu balas \`ID UrutanBaru\` (mis. \`12 1\`) atau \`batal\`.
 
 *🔒 Keamanan*
-• \`!ban [nomor]\`    — Blokir nomor (mis. \`!ban 628123456789\`)
-• \`!unban [nomor]\`  — Buka blokir nomor
+- \`!ban [nomor]\`    — Blokir nomor (mis. \`!ban 628123456789\`)
+- \`!unban [nomor]\`  — Buka blokir nomor
 
 *🖥️ Server*
-• \`!logs\`           — Lihat 15 baris log terakhir
+- \`!logs\`           — Lihat 15 baris log terakhir
+- \`!restart\`        — Tarik update dari GitHub & restart bot
 
 *⚙️ Kontrol Bot*
-• \`!start\` — Aktifkan bot
-• \`!stop\`  — Nonaktifkan bot
+- \`!start\` — Aktifkan bot
+- \`!stop\`  — Nonaktifkan bot
 
 ━━━━━━━━━━━━━━━━━━━━━━━━
 Ketik *!batal* kapan saja untuk membatalkan sesi input yang sedang berjalan.`;
@@ -71,7 +72,7 @@ const MSG_TIDAK_ADA_SESI = `ℹ️ Tidak ada sesi input yang sedang berjalan.`;
 // ─────────────────────────────────────────────
 
 /**
- * @param {Array<{id:number, created_at:string, Img:string}>} rows
+- @param {Array<{id:number, created_at:string, Img:string}>} rows
  */
 function msgListSertifikat(rows) {
     if (rows.length === 0) {
@@ -100,7 +101,7 @@ Ketik *!batal* untuk membatalkan.`;
 const MSG_SERTIFIKAT_DITAMBAH = `✅ *Sertifikat berhasil ditambahkan.*`;
 
 /**
- * @param {number} id
+- @param {number} id
  */
 function msgMintaLinkSertifikatEdit(id) {
     return `✏️ *Edit Sertifikat [ID: ${id}]*
@@ -113,7 +114,7 @@ Ketik *!batal* untuk membatalkan.`;
 const MSG_SERTIFIKAT_DIUPDATE = `✅ *Sertifikat berhasil diperbarui.*`;
 
 /**
- * @param {number} id
+- @param {number} id
  */
 function msgSertifikatTidakDitemukan(id) {
     return `❌ *Sertifikat dengan ID ${id} tidak ditemukan.*\n\nKetik \`!sertif\` untuk melihat daftar ID yang tersedia.`;
@@ -129,7 +130,7 @@ _Contoh:_ \`!esertif 15\``;
 // ─────────────────────────────────────────────
 
 /**
- * @param {Array<{id:number, Title:string}>} rows
+- @param {Array<{id:number, Title:string}>} rows
  */
 function msgListProject(rows) {
     if (rows.length === 0) {
@@ -148,7 +149,7 @@ ${daftar}
 }
 
 /**
- * Template kosong untuk !aproject.
+- Template kosong untuk !aproject.
  */
 function msgTemplateProjectBaru() {
     return `📝 *Tambah Project Baru*
@@ -165,8 +166,8 @@ Ketik *!batal* untuk membatalkan.`;
 }
 
 /**
- * Template terisi data lama untuk !eproject.
- * @param {object} row
+- Template terisi data lama untuk !eproject.
+- @param {object} row
  */
 function msgTemplateProjectEdit(row) {
     return `📝 *Edit Project [ID: ${row.id}]*
@@ -184,7 +185,7 @@ const MSG_PROJECT_DITAMBAH = `✅ *Project berhasil ditambahkan.*`;
 const MSG_PROJECT_DIUPDATE = `✅ *Project berhasil diperbarui.*`;
 
 /**
- * @param {number} id
+- @param {number} id
  */
 function msgProjectTidakDitemukan(id) {
     return `❌ *Project dengan ID ${id} tidak ditemukan.*\n\nKetik \`!project\` untuk melihat daftar ID yang tersedia.`;
@@ -206,7 +207,7 @@ Ketik *!batal* untuk membatalkan, atau kirim ulang form lengkapnya.`;
 // ─────────────────────────────────────────────
 
 /**
- * @param {number} id
+- @param {number} id
  */
 function msgSertifikatDihapus(id) {
     return `✅ *Sertifikat dengan ID ${id} berhasil dihapus.*`;
@@ -218,7 +219,7 @@ Gunakan: \`!hsertif [id]\`
 _Contoh:_ \`!hsertif 15\``;
 
 /**
- * @param {number} id
+- @param {number} id
  */
 function msgProjectDihapus(id) {
     return `✅ *Project dengan ID ${id} berhasil dihapus.*`;
@@ -230,11 +231,11 @@ Gunakan: \`!hproject [id]\`
 _Contoh:_ \`!hproject 3\``;
 
 // ─────────────────────────────────────────────
-// SERVER LOGS (!logs)
+// SERVER LOGS (!logs) & REMOTE RESTART (!restart)
 // ─────────────────────────────────────────────
 
 /**
- * @param {string} logOutput - Isi log mentah (sudah di-trim)
+- @param {string} logOutput - Isi log mentah (sudah di-trim)
  */
 function msgSystemLogs(logOutput) {
     return `🖥️ *SYSTEM LOGS (Last 15 Lines)* 🖥️
@@ -245,12 +246,38 @@ ${logOutput}
 }
 
 /**
- * @param {string} errorMessage
+- @param {string} errorMessage
  */
 function msgLogsGagal(errorMessage) {
     return `❌ *Gagal mengambil log dari server.*
 
 _Error:_ ${errorMessage}`;
+}
+
+const MSG_RESTART_MULAI = `⏳ *Menarik update terbaru dari GitHub...*`;
+
+/**
+- @param {string} gitOutput
+ */
+function msgRestartBerhasil(gitOutput) {
+    return `✅ *Update berhasil ditarik dari GitHub:*
+\`\`\`
+${gitOutput}
+\`\`\`
+
+🔄 *Merestart bot dalam 1.5 detik...*`;
+}
+
+/**
+- @param {string} errorMessage
+ */
+function msgRestartGagal(errorMessage) {
+    return `❌ *Gagal menarik update dari GitHub!*
+Restart dibatalkan agar bot tetap berjalan.
+
+\`\`\`
+${errorMessage}
+\`\`\``;
 }
 
 // ─────────────────────────────────────────────
@@ -271,7 +298,7 @@ Gunakan: \`!unban [nomor]\`
 _Contoh:_ \`!unban 628123456789\``;
 
 /**
- * @param {string} nomor - Nomor mentah yang diketik Owner (tanpa @c.us)
+- @param {string} nomor - Nomor mentah yang diketik Owner (tanpa @c.us)
  */
 function msgBanBerhasil(nomor) {
     return `✅ *Nomor ${nomor} berhasil diblacklist.*
@@ -280,7 +307,7 @@ Bot tidak akan merespons nomor ini lagi.`;
 }
 
 /**
- * @param {string} nomor
+- @param {string} nomor
  */
 function msgUnbanBerhasil(nomor) {
     return `✅ *Nomor ${nomor} berhasil dihapus dari daftar blacklist.*`;
@@ -291,8 +318,8 @@ function msgUnbanBerhasil(nomor) {
 // ─────────────────────────────────────────────
 
 /**
- * @param {Array<{id:number, position:string, company:string, period:string,
- *                description:string[], tech_stack:string[]}>} rows
+- @param {Array<{id:number, position:string, company:string, period:string,
+-                description:string[], tech_stack:string[]}>} rows
  */
 function msgListExperience(rows) {
     if (rows.length === 0) {
@@ -328,11 +355,11 @@ ${daftar}
 }
 
 /**
- * Template kosong untuk !aexp.
+- Template kosong untuk !aexp.
  *
- * Template SENGAJA menjadi bagian paling akhir pesan: parser membaca semua
- * baris setelah "Description:" sebagai poin deskripsi, jadi tidak boleh ada
- * teks apa pun (garis pemisah, petunjuk, dll) sesudahnya.
+- Template SENGAJA menjadi bagian paling akhir pesan: parser membaca semua
+- baris setelah "Description:" sebagai poin deskripsi, jadi tidak boleh ada
+- teks apa pun (garis pemisah, petunjuk, dll) sesudahnya.
  */
 function msgTemplateExperienceBaru() {
     return `📝 *Tambah Experience Baru*
@@ -350,9 +377,9 @@ ${buildEmptyExperienceTemplate()}`;
 }
 
 /**
- * Template terisi data lama untuk !eexp.
- * (Sama seperti di atas: template harus menjadi bagian paling akhir pesan.)
- * @param {object} row
+- Template terisi data lama untuk !eexp.
+- (Sama seperti di atas: template harus menjadi bagian paling akhir pesan.)
+- @param {object} row
  */
 function msgTemplateExperienceEdit(row) {
     return `📝 *Edit Experience [ID: ${row.id}]*
@@ -371,7 +398,7 @@ const MSG_EXPERIENCE_DITAMBAH = `✅ *Experience berhasil ditambahkan.*`;
 const MSG_EXPERIENCE_DIUPDATE = `✅ *Experience berhasil diperbarui.*`;
 
 /**
- * @param {number} id
+- @param {number} id
  */
 function msgExperienceTidakDitemukan(id) {
     return `❌ *Experience dengan ID ${id} tidak ditemukan.*\n\nKetik \`!exp\` untuk melihat daftar ID yang tersedia.`;
@@ -383,7 +410,7 @@ Gunakan: \`!eexp [id]\`
 _Contoh:_ \`!eexp 2\``;
 
 /**
- * @param {number} id
+- @param {number} id
  */
 function msgExperienceDihapus(id) {
     return `✅ *Experience dengan ID ${id} berhasil dihapus.*`;
@@ -405,13 +432,13 @@ Ketik *!batal* untuk membatalkan, atau kirim ulang form lengkapnya.`;
 // ─────────────────────────────────────────────
 
 /**
- * Persingkat link panjang (mis. URL gambar) agar daftar tetap rapi.
- * Yang ditampilkan adalah NAMA FILE (bagian setelah "/" terakhir, tanpa
- * query/hash) karena itulah yang membedakan satu gambar dari yang lain.
- * Jika nama file pun panjang, yang ditampilkan adalah bagian akhirnya.
- * Link pendek (<= 45 karakter) ditampilkan utuh.
- * @param {string|null} url
- * @returns {string}
+- Persingkat link panjang (mis. URL gambar) agar daftar tetap rapi.
+- Yang ditampilkan adalah NAMA FILE (bagian setelah "/" terakhir, tanpa
+- query/hash) karena itulah yang membedakan satu gambar dari yang lain.
+- Jika nama file pun panjang, yang ditampilkan adalah bagian akhirnya.
+- Link pendek (<= 45 karakter) ditampilkan utuh.
+- @param {string|null} url
+- @returns {string}
  */
 function ringkasLink(url) {
     if (!url) return '-';
@@ -422,11 +449,11 @@ function ringkasLink(url) {
 }
 
 /**
- * Konfigurasi tampilan per jenis data yang bisa diurutkan.
- *  - judul    : nama jenis untuk teks pesan
- *  - perintah : perintah owner terkait
- *  - label(r) : satu baris ringkas pengenal item di daftar urutan
- *               (hanya memakai kolom yang tersedia di hasil list* / reorder*)
+- Konfigurasi tampilan per jenis data yang bisa diurutkan.
+-  - judul    : nama jenis untuk teks pesan
+-  - perintah : perintah owner terkait
+-  - label(r) : satu baris ringkas pengenal item di daftar urutan
+-               (hanya memakai kolom yang tersedia di hasil list* / reorder*)
  */
 const REORDER_JENIS = {
     project: {
@@ -447,11 +474,11 @@ const REORDER_JENIS = {
 };
 
 /**
- * Satu baris daftar urutan: "1. *[ID: 12]* label".
- * @param {object} cfg           - Entri dari REORDER_JENIS
- * @param {object} r             - Satu item
- * @param {number} i             - Index (0-based) → ditampilkan sebagai nomor urut
- * @param {number|null} idTanda  - ID yang diberi tanda "dipindah" (opsional)
+- Satu baris daftar urutan: "1. *[ID: 12]* label".
+- @param {object} cfg           - Entri dari REORDER_JENIS
+- @param {object} r             - Satu item
+- @param {number} i             - Index (0-based) → ditampilkan sebagai nomor urut
+- @param {number|null} idTanda  - ID yang diberi tanda "dipindah" (opsional)
  */
 function barisUrutan(cfg, r, i, idTanda = null) {
     const tanda = idTanda !== null && Number(r.id) === Number(idTanda) ? '  ⬅️ dipindah' : '';
@@ -459,12 +486,12 @@ function barisUrutan(cfg, r, i, idTanda = null) {
 }
 
 /**
- * Daftar urutan saat ini + instruksi balasan. Dikirim saat Owner mengetik
- * !uproject / !usertif / !uexp TANPA argumen (mode interaktif).
- * Balasan yang diharapkan berikutnya: "ID UrutanBaru" (mis. "12 1") atau "batal".
+- Daftar urutan saat ini + instruksi balasan. Dikirim saat Owner mengetik
+- !uproject / !usertif / !uexp TANPA argumen (mode interaktif).
+- Balasan yang diharapkan berikutnya: "ID UrutanBaru" (mis. "12 1") atau "batal".
  *
- * @param {'project'|'sertifikat'|'experience'} jenis
- * @param {Array} rows - Daftar terurut (sort_order ASC, id ASC), mis. hasil listProject()
+- @param {'project'|'sertifikat'|'experience'} jenis
+- @param {Array} rows - Daftar terurut (sort_order ASC, id ASC), mis. hasil listProject()
  */
 function msgPilihUrutan(jenis, rows) {
     const cfg  = REORDER_JENIS[jenis];
@@ -494,15 +521,15 @@ Ketik *batal* untuk membatalkan.`;
 }
 
 /**
- * Konfirmasi setelah urutan berhasil diperbarui + ringkasan urutan TERBARU.
- * Parameter berasal langsung dari hasil reorderProject / reorderCertificate /
- * reorderExperience (field item, dari, ke, rows).
+- Konfirmasi setelah urutan berhasil diperbarui + ringkasan urutan TERBARU.
+- Parameter berasal langsung dari hasil reorderProject / reorderCertificate /
+- reorderExperience (field item, dari, ke, rows).
  *
- * @param {'project'|'sertifikat'|'experience'} jenis
- * @param {object} item  - Item yang dipindah
- * @param {number} dari  - Posisi awal (1-based)
- * @param {number} ke    - Posisi akhir (1-based)
- * @param {Array}  rows  - Daftar terbaru, terurut
+- @param {'project'|'sertifikat'|'experience'} jenis
+- @param {object} item  - Item yang dipindah
+- @param {number} dari  - Posisi awal (1-based)
+- @param {number} ke    - Posisi akhir (1-based)
+- @param {Array}  rows  - Daftar terbaru, terurut
  */
 function msgUrutanBerhasil(jenis, item, dari, ke, rows) {
     const cfg  = REORDER_JENIS[jenis];
@@ -522,17 +549,17 @@ ${daftar}`;
 }
 
 /**
- * Pesan saat validasi reorder gagal. `pesan` = field `invalid` dari hasil
- * reorderProject / reorderCertificate / reorderExperience.
- * @param {string} pesan
+- Pesan saat validasi reorder gagal. `pesan` = field `invalid` dari hasil
+- reorderProject / reorderCertificate / reorderExperience.
+- @param {string} pesan
  */
 function msgUrutanGagal(pesan) {
     return `❌ *Gagal mengubah urutan.*\n\n${pesan}`;
 }
 
 /**
- * Format perintah langsung salah (mis. "!uproject abc" atau "!uproject 3").
- * @param {'project'|'sertifikat'|'experience'} jenis
+- Format perintah langsung salah (mis. "!uproject abc" atau "!uproject 3").
+- @param {'project'|'sertifikat'|'experience'} jenis
  */
 function msgFormatUrutanSalah(jenis) {
     const cfg = REORDER_JENIS[jenis];
@@ -576,6 +603,9 @@ module.exports = {
     MSG_FORM_TIDAK_VALID,
     msgSystemLogs,
     msgLogsGagal,
+    MSG_RESTART_MULAI,
+    msgRestartBerhasil,
+    msgRestartGagal,
     MSG_FORMAT_BAN_SALAH,
     MSG_FORMAT_UNBAN_SALAH,
     msgBanBerhasil,
