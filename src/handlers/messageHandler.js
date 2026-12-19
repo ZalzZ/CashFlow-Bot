@@ -16,12 +16,18 @@
 - ─────────────────────────────────────────────────────────────
  */
 
-const { cekUserTerdaftar, daftarUser, cekIsOwner }                      = require('../services/userService');
+const { cekUserTerdaftar, daftarUser, cekIsOwner } = require('../services/userService');
 const { simpanPengeluaran, rekapMinggu, rekapBulan,
-        cariPengeluaranByShortId, hapusByUuidPenuh }                    = require('../services/pengeluaranService');
-const { getAllBannedNumbers }                                           = require('../services/banlistService');
-const { tentukanKategori }                                              = require('../utils/kategorizer');
-const { isOwnerSessionActive, routeOwnerCommand, continueOwnerSession } = require('./ownerHandler');
+        cariPengeluaranByShortId, hapusByUuidPenuh } = require('../services/pengeluaranService');
+const { getAllBannedNumbers } = require('../services/banlistService');
+const { tentukanKategori } = require('../utils/kategorizer');
+const {
+    isOwnerSessionActive,
+    routeOwnerCommand,
+    continueOwnerSession,
+    unwrapMessage,
+    hasImageMessage,
+} = require('./ownerHandler');
 const {
     MSG_WELCOME,
     MSG_AKUN_BERHASIL,
@@ -115,17 +121,8 @@ function isPendingHapus(waNumber) {
 - @returns {string}
  */
 function extractMessageText(rawMsg) {
-    let content = rawMsg?.message;
+    const content = unwrapMessage(rawMsg);
     if (!content) return '';
-
-    // Buka pembungkus pesan sementara / viewOnce jika ada
-    if (content.ephemeralMessage?.message) {
-        content = content.ephemeralMessage.message;
-    } else if (content.viewOnceMessage?.message) {
-        content = content.viewOnceMessage.message;
-    } else if (content.viewOnceMessageV2?.message) {
-        content = content.viewOnceMessageV2.message;
-    }
 
     return (
         content.conversation ||
@@ -178,6 +175,7 @@ const OWNER_COMMAND_PREFIXES = [
     '!unban',
     '!logs',
     '!restart',
+    '!foto',
 ];
 
 /**
@@ -217,8 +215,10 @@ async function handleMessage(sock, rawMsg) {
     const waNumber  = resolveWaNumber(rawMsg);
     const body      = extractMessageText(rawMsg).trim();
     const bodyLower = body.toLowerCase();
+    const hasImage  = hasImageMessage(rawMsg);
 
-    if (!body) return;
+    // Izinkan pesan gambar tanpa caption lolos hanya saat sesi Owner aktif (untuk !foto)
+    if (!body && (!hasImage || !isOwnerSessionActive(waNumber))) return;
 
     // Helper kirim balasan (quote) ke chat pengirim
     const reply = (text) => sock.sendMessage(chatJid, { text }, { quoted: rawMsg });
@@ -231,7 +231,7 @@ async function handleMessage(sock, rawMsg) {
         return;
     }
 
-    console.info(`[MSG] Dari: ${waNumber} | Pesan: "${body}" | botAktif: ${isBotActive}`);
+    console.info(`[MSG] Dari: ${waNumber} | Pesan: "${body || '[FOTO]'}" | botAktif: ${isBotActive}`);
 
     try {
         // ═══════════════════════════════════════════════════════════════
@@ -241,6 +241,8 @@ async function handleMessage(sock, rawMsg) {
             await continueOwnerSession(sock, rawMsg, waNumber, body);
             return;
         }
+
+        if (!body) return;
 
         // ═══════════════════════════════════════════════════════════════
         // INTERCEPTOR [2] — PERINTAH OWNER (!owner, !sertif, !project, dst)

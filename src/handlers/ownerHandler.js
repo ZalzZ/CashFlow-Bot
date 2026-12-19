@@ -5,11 +5,18 @@
 - ─────────────────────────────────────────────────────────────
 - Semua logika untuk fitur khusus Owner: kelola konten website
 - portofolio (tabel `certificates` dan `projects` di database
-- Supabase KEDUA — lihat src/config/portfolioSupabase.js).
+- Supabase KEDUA — lihat src/config/portfolioSupabase.js),
+- serta upload foto (`!foto`) ke bucket `uploads` di Supabase
+- UTAMA (src/config/supabase.js).
 - ─────────────────────────────────────────────────────────────
  */
 
 const { exec } = require('child_process');
+const { downloadMediaMessage } = require('baileys');
+const { Jimp } = require('jimp');
+
+// Sesuaikan jika src/config/supabase.js memakai module.exports = { supabase }
+const supabase = require('../config/supabase');
 
 const {
     listSertifikat, tambahSertifikat, cariSertifikatById, updateSertifikat, hapusSertifikat,
@@ -53,6 +60,11 @@ const {
     MSG_RESTART_MULAI,
     msgRestartBerhasil,
     msgRestartGagal,
+    msgMintaFoto,
+    MSG_FOTO_PROSES,
+    MSG_BUKAN_FOTO,
+    msgFotoBerhasil,
+    msgFotoGagal,
     MSG_FORMAT_BAN_SALAH,
     MSG_FORMAT_UNBAN_SALAH,
     msgBanBerhasil,
@@ -77,10 +89,21 @@ const {
 const { MSG_ERROR_DB } = require('../utils/messages');
 
 // ─────────────────────────────────────────────────────────────────────────────
+// KONFIGURASI STORAGE (!foto)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const STORAGE_BUCKET = 'uploads';
+const PUBLIC_UPLOAD_BASE_URL = (
+    process.env.PUBLIC_UPLOAD_BASE_URL || 'https://zalz.my.id/uploads'
+).replace(/\/+$/, '');
+const MAX_FOTO_WIDTH = 1200;
+const FOTO_JPEG_QUALITY = 80;
+
+// ─────────────────────────────────────────────────────────────────────────────
 // STATE: OWNER SESSION & RESTART LOCK (module scope)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** @type {Map<string, {mode: string, id?: number}>} */
+/** @type {Map<string, {mode: string, id?: number, caption?: string}>} */
 const ownerSession = new Map();
 
 /** @type {boolean} */
@@ -97,6 +120,42 @@ function isOwnerSessionActive(waNumber) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// HELPER MEDIA BAILEYS (UNWRAP & DETEKSI GAMBAR)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+- Buka pembungkus pesan sementara (disappearing) / viewOnce jika ada.
+- @param {object} rawMsg
+- @returns {object|null}
+ */
+function unwrapMessage(rawMsg) {
+    let content = rawMsg?.message;
+    while (content) {
+        if (content.ephemeralMessage?.message) {
+            content = content.ephemeralMessage.message;
+        } else if (content.viewOnceMessage?.message) {
+            content = content.viewOnceMessage.message;
+        } else if (content.viewOnceMessageV2?.message) {
+            content = content.viewOnceMessageV2.message;
+        } else if (content.viewOnceMessageV2Extension?.message) {
+            content = content.viewOnceMessageV2Extension.message;
+        } else {
+            break;
+        }
+    }
+    return content || null;
+}
+
+/**
+- Cek apakah pesan mengandung gambar (termasuk di dalam disappearing/viewOnce).
+- @param {object} rawMsg
+- @returns {boolean}
+ */
+function hasImageMessage(rawMsg) {
+    return Boolean(unwrapMessage(rawMsg)?.imageMessage);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // REGEX
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -108,6 +167,7 @@ const POLA_BAN = /^!ban\s+(\d+)$/i;
 const POLA_UNBAN = /^!unban\s+(\d+)$/i;
 const POLA_EEXP = /^!eexp\s+(\d+)$/i;
 const POLA_HEXP = /^!hexp\s+(\d+)$/i;
+const POLA_FOTO = /^!foto(?:\s+([\s\S]+))?$/i;
 // Balasan mode interaktif !uproject / !usertif / !uexp: "ID UrutanBaru" (mis. "12 1")
 const POLA_BALASAN_URUTAN = /^(\d+)\s+(\d+)$/;
 
@@ -130,6 +190,14 @@ async function routeOwnerCommand(sock, rawMsg, waNumber, body, bodyLower, banlis
     // ── !owner — tampilkan menu ──────────────────────────────────────
     if (bodyLower === '!owner') {
         await reply(MSG_OWNER_MENU);
+        return;
+    }
+
+    // ── !foto — upload gambar ke Supabase Storage (mode hybrid) ──────
+    const matchFoto = body.match(POLA_FOTO);
+    if (matchFoto) {
+        const captionNama = (matchFoto[1] || '').trim();
+        await handlePerintahFoto(sock, rawMsg, reply, waNumber, captionNama);
         return;
     }
 
@@ -412,7 +480,15 @@ async function continueOwnerSession(sock, rawMsg, waNumber, body) {
         return;
     }
 
+    // Abaikan foto tanpa caption jika sesi aktif bukan upload_foto
+    if (!body && session.mode !== 'upload_foto') {
+        return;
+    }
+
     switch (session.mode) {
+        case 'upload_foto':
+            return await prosesUploadFoto(sock, rawMsg, reply, waNumber, body, session.caption);
+
         case 'add_sertif':
             return await prosesTambahSertifikat(reply, waNumber, body);
 
@@ -444,6 +520,154 @@ async function continueOwnerSession(sock, rawMsg, waNumber, body) {
             ownerSession.delete(waNumber);
             await reply(MSG_TIDAK_ADA_SESI);
     }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SUB-HANDLER: HOSTING FOTO CEPAT (!foto)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+- Ubah caption menjadi slug nama file aman, atau timestamp WIB jika kosong.
+- @param {string} caption
+- @returns {string}
+ */
+function buatNamaFile(caption) {
+    const slug = (caption || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9\s_-]/g, '')
+        .trim()
+        .replace(/[\s_-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 60)
+        .replace(/-+$/, '');
+
+    if (slug) return `${slug}.jpg`;
+
+    // Format fallback waktu lokal WIB (UTC+7): img-YYYYMMDD-HHmmss.jpg
+    const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    const stamp =
+        `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}` +
+        `-${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}`;
+
+    return `img-${stamp}.jpg`;
+}
+
+/**
+- Unduh foto dari Baileys ke RAM, kompresi dengan Jimp, lalu unggah ke bucket
+- publik `uploads` di Supabase utama.
+ *
+- @param {import('baileys').WASocket} sock
+- @param {import('baileys').WAMessage} rawMsg
+- @param {string} caption
+- @returns {Promise<{url?:string, fileName?:string, originalSizeKB?:string, compressedSizeKB?:string, error?:string}>}
+ */
+async function uploadFotoFromMessage(sock, rawMsg, caption) {
+    try {
+        const content = unwrapMessage(rawMsg);
+        if (!content?.imageMessage) {
+            return { error: 'Pesan tidak mengandung gambar.' };
+        }
+
+        // 1. Unduh gambar ke Buffer di RAM (gunakan message yang sudah di-unwrap)
+        const unwrappedMsg = { ...rawMsg, message: content };
+        const ctx = { reuploadRequest: sock.updateMediaMessage };
+        if (sock?.logger) ctx.logger = sock.logger;
+
+        const rawBuffer = await downloadMediaMessage(unwrappedMsg, 'buffer', {}, ctx);
+        const originalSizeKB = (rawBuffer.length / 1024).toFixed(1);
+
+        // 2. Resize & kompresi JPEG di RAM menggunakan Jimp v1
+        const image = await Jimp.read(rawBuffer);
+        const wasResized = image.bitmap.width > MAX_FOTO_WIDTH;
+        if (wasResized) {
+            image.resize({ w: MAX_FOTO_WIDTH });
+        }
+
+        const compressedBuffer = await image.getBuffer('image/jpeg', {
+            quality: FOTO_JPEG_QUALITY,
+        });
+
+        // Pertahankan buffer asli jika sudah JPEG, tidak di-resize, dan lebih kecil dari hasil re-encode
+        const isJpeg = (content.imageMessage.mimetype || '').toLowerCase().includes('jpeg');
+        const finalBuffer =
+            isJpeg && !wasResized && compressedBuffer.length > rawBuffer.length
+                ? rawBuffer
+                : compressedBuffer;
+        const compressedSizeKB = (finalBuffer.length / 1024).toFixed(1);
+
+        // 3. Unggah ke Supabase Storage (project Bot whatsapp)
+        const fileName = buatNamaFile(caption);
+        const { error: uploadError } = await supabase.storage
+            .from(STORAGE_BUCKET)
+            .upload(fileName, finalBuffer, {
+                contentType: 'image/jpeg',
+                cacheControl: '31536000',
+                upsert: true,
+            });
+
+        if (uploadError) {
+            return { error: uploadError.message };
+        }
+
+        return {
+            url: `${PUBLIC_UPLOAD_BASE_URL}/${fileName}`,
+            fileName,
+            originalSizeKB,
+            compressedSizeKB,
+        };
+    } catch (err) {
+        return { error: err.message || 'Gagal memproses atau mengunggah foto.' };
+    }
+}
+
+async function handlePerintahFoto(sock, rawMsg, reply, waNumber, captionNama) {
+    // Mode langsung: kirim foto sekaligus dengan caption "!foto" atau "!foto Nama Foto"
+    if (hasImageMessage(rawMsg)) {
+        await eksekusiUploadFoto(sock, rawMsg, reply, waNumber, captionNama);
+        return;
+    }
+
+    // Mode interaktif: simpan sesi dan tunggu foto pada pesan berikutnya
+    ownerSession.set(waNumber, { mode: 'upload_foto', caption: captionNama });
+    await reply(msgMintaFoto(captionNama));
+}
+
+async function prosesUploadFoto(sock, rawMsg, reply, waNumber, body, sessionCaption) {
+    if (body.trim().toLowerCase() === 'batal') {
+        ownerSession.delete(waNumber);
+        await reply(MSG_BATAL_SESI);
+        return;
+    }
+
+    if (!hasImageMessage(rawMsg)) {
+        await reply(MSG_BUKAN_FOTO);
+        return; // Tetap di dalam sesi agar Owner bisa langsung kirim foto
+    }
+
+    const namaFinal = body.trim() || sessionCaption || '';
+    ownerSession.delete(waNumber);
+    await eksekusiUploadFoto(sock, rawMsg, reply, waNumber, namaFinal);
+}
+
+async function eksekusiUploadFoto(sock, rawMsg, reply, waNumber, caption) {
+    await reply(MSG_FOTO_PROSES);
+
+    const { url, fileName, originalSizeKB, compressedSizeKB, error } =
+        await uploadFotoFromMessage(sock, rawMsg, caption);
+
+    if (error) {
+        console.error(`[ownerHandler] Gagal upload foto | wa=${waNumber} | error=${error}`);
+        await reply(msgFotoGagal(error));
+        return;
+    }
+
+    console.info(
+        `[ownerHandler] Foto diunggah | file=${fileName} | ${originalSizeKB}KB -> ${compressedSizeKB}KB | wa=${waNumber}`
+    );
+    await reply(msgFotoBerhasil({ url, fileName, originalSizeKB, compressedSizeKB }));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -775,4 +999,6 @@ module.exports = {
     isOwnerSessionActive,
     routeOwnerCommand,
     continueOwnerSession,
+    unwrapMessage,
+    hasImageMessage,
 };

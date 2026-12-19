@@ -19,6 +19,10 @@ const { buildEmptyExperienceTemplate, buildFilledExperienceTemplate } = require(
 const MSG_OWNER_MENU = `🔐 *MENU OWNER*
 ━━━━━━━━━━━━━━━━━━━━━━━━
 
+*🖼️ Hosting Foto*
+- \`!foto\`           — Upload foto ke Supabase Storage
+_Atau kirim foto langsung dengan caption \`!foto [nama]\`_
+
 *📜 Sertifikat*
 - \`!sertif\`        — Lihat daftar sertifikat
 - \`!asertif\`        — Tambah sertifikat baru
@@ -66,6 +70,55 @@ const MSG_BATAL_SESI = `🚫 *Sesi dibatalkan.*
 Tidak ada perubahan yang disimpan.`;
 
 const MSG_TIDAK_ADA_SESI = `ℹ️ Tidak ada sesi input yang sedang berjalan.`;
+
+// ─────────────────────────────────────────────
+// HOSTING FOTO (!foto)
+// ─────────────────────────────────────────────
+
+/**
+- @param {string} [captionNama] - Nama file awal dari perintah "!foto [nama]"
+ */
+function msgMintaFoto(captionNama) {
+    const infoNama = captionNama
+        ? `\n📌 *Nama disiapkan:* \`${captionNama}\` _(kirim foto dengan caption baru jika ingin mengganti)_\n`
+        : '';
+
+    return `🖼️ *Upload Foto ke Supabase Storage*
+${infoNama}
+Kirim gambar yang ingin diunggah sekarang.
+• *Dengan caption* → dipakai sebagai nama file (mis. \`Dashboard Bot\` → \`dashboard-bot.jpg\`)
+• *Tanpa caption* → diberi nama otomatis berdasarkan waktu upload
+
+Ketik *!batal* untuk membatalkan.`;
+}
+
+const MSG_FOTO_PROSES = `⏳ *Mengompresi & mengunggah foto...*`;
+
+const MSG_BUKAN_FOTO = `⚠️ *Pesan yang dikirim bukan foto.*
+
+Silakan kirim sebagai *Foto* (bukan teks/dokumen), atau ketik *!batal* untuk membatalkan.`;
+
+/**
+- @param {{url:string, fileName:string, originalSizeKB:string, compressedSizeKB:string}} info
+ */
+function msgFotoBerhasil({ url, fileName, originalSizeKB, compressedSizeKB }) {
+    return `✅ *Foto berhasil diunggah!*
+
+📄 File: \`${fileName}\`
+📦 Ukuran: ${originalSizeKB} KB → ${compressedSizeKB} KB
+
+🔗 *Link publik:*
+${url}`;
+}
+
+/**
+- @param {string} errorMessage
+ */
+function msgFotoGagal(errorMessage) {
+    return `❌ *Gagal mengunggah foto.*
+
+_Error:_ ${errorMessage}`;
+}
 
 // ─────────────────────────────────────────────
 // SERTIFIKAT
@@ -582,6 +635,11 @@ module.exports = {
     MSG_OWNER_DITOLAK,
     MSG_BATAL_SESI,
     MSG_TIDAK_ADA_SESI,
+    msgMintaFoto,
+    MSG_FOTO_PROSES,
+    MSG_BUKAN_FOTO,
+    msgFotoBerhasil,
+    msgFotoGagal,
     msgListSertifikat,
     MSG_MINTA_LINK_SERTIFIKAT_BARU,
     MSG_SERTIFIKAT_DITAMBAH,
