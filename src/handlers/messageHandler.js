@@ -32,7 +32,6 @@ const {
     MSG_WELCOME,
     MSG_AKUN_BERHASIL,
     MSG_PANDUAN,
-    MSG_INFO,
     MSG_ERROR_DB,
     MSG_FORMAT_SALAH,
     MSG_USER_BELUM_DAFTAR,
@@ -42,6 +41,7 @@ const {
     MSG_HAPUS_BATAL,
     msgCatatBerhasil,
     msgRekap,
+    msgInfo,
     msgHapusCollision,
 } = require('../utils/messages');
 
@@ -413,7 +413,7 @@ async function handleUserBaru(reply, waNumber, body) {
             break;
         }
         case '!info': {
-            await reply(MSG_INFO);
+            await reply(msgInfo(process.uptime()));
             break;
         }
         default: {
@@ -447,7 +447,7 @@ async function handleUserTerdaftar(reply, waNumber, body) {
     }
 
     if (bodyLower === '!info') {
-        await reply(MSG_INFO);
+        await reply(msgInfo(process.uptime()));
         return;
     }
 

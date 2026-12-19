@@ -1,11 +1,11 @@
 'use strict';
 
 /**
- * src/utils/messages.js
- * ─────────────────────────────────────────────────────────────
- * Kumpulan template pesan yang dikirim bot ke pengguna.
- * Dipisahkan agar mudah diubah tanpa menyentuh logika bisnis.
- * ─────────────────────────────────────────────────────────────
+- src/utils/messages.js
+- ─────────────────────────────────────────────────────────────
+- Kumpulan template pesan yang dikirim bot ke pengguna.
+- Dipisahkan agar mudah diubah tanpa menyentuh logika bisnis.
+- ─────────────────────────────────────────────────────────────
  */
 
 const { formatRupiah, formatTanggal, formatTanggalRingkas } = require('./formatter');
@@ -47,17 +47,18 @@ Kirim pesan dengan format:
 \`[nominal] [keterangan]\`
 
 _Contoh penggunaan:_
-• \`50000 makan siang\`
-• \`200000 belanja baju\`
-• \`15000 beli bensin\`
-• \`100000 bayar listrik\`
+- \`50000 makan siang\`
+- \`200000 belanja baju\`
+- \`15000 beli bensin\`
+- \`100000 bayar listrik\`
 
 ━━━━━━━━━━━━━━━━━━━━━━━━
 *📊 Cara Melihat Rekap*
 
-• \`!minggu\`  — Rekap 7 hari terakhir
-• \`!bulan\`   — Rekap bulan berjalan
-• \`!panduan\` — Tampilkan panduan ini
+- \`!minggu\`  — Rekap 7 hari terakhir
+- \`!bulan\`   — Rekap bulan berjalan
+- \`!panduan\` — Tampilkan panduan ini
+- \`!info\`    — Info bot, kontak & uptime
 
 ━━━━━━━━━━━━━━━━━━━━━━━━
 *🏷️ Kategori Otomatis*
@@ -89,15 +90,15 @@ _(ID ringkas [a1b2c3d4] ditampilkan di setiap baris rekap)_
 *ℹ️ Tentang CashFlow Bot*
 
 🤖 *Developer:* Zalz Development
-🌐 *Website:* https://zalz.my.id
+🌐 *Website:* https://about.zalz.my.id
 📸 *Instagram:* @syhrl04_
-💬 *Hubungi Kami:* https://wa.me/6281263759994`;
+💬 *Email:* syahril@mail.zalz.my.id`;
 
 // ─────────────────────────────────────────────
 // PESAN SUKSES CATAT PENGELUARAN
 // ─────────────────────────────────────────────
 /**
- * @param {{ nominal: number, tujuan: string, kategori: string, tanggal: string }} data
+- @param {{ nominal: number, tujuan: string, kategori: string, tanggal: string }} data
  */
 function msgCatatBerhasil(data) {
     return `✅ *Pengeluaran Berhasil Dicatat!*
@@ -114,10 +115,10 @@ Ketik \`!minggu\` atau \`!bulan\` untuk melihat laporan.`;
 // PESAN REKAP PENGELUARAN
 // ─────────────────────────────────────────────
 /**
- * @param {'minggu'|'bulan'} periode
- * @param {Array}            rows     - Array data dari Supabase
- * @param {Date}             dateFrom - Tanggal awal filter
- * @param {Date}             dateTo   - Tanggal akhir filter
+- @param {'minggu'|'bulan'} periode
+- @param {Array}            rows     - Array data dari Supabase
+- @param {Date}             dateFrom - Tanggal awal filter
+- @param {Date}             dateTo   - Tanggal akhir filter
  */
 function msgRekap(periode, rows, dateFrom, dateTo) {
     const labelPeriode = periode === 'minggu' ? '7 Hari Terakhir' : 'Bulan Ini';
@@ -194,17 +195,61 @@ Jika masalah berlanjut, hubungi developer:
 // ─────────────────────────────────────────────
 // INFO / PROFIL BOT (!info)
 // ─────────────────────────────────────────────
-const MSG_INFO = `🤖 *CASHFLOW BOT*
+
+/**
+- Format durasi uptime (detik) ke teks ringkas Bahasa Indonesia.
+- @param {number} totalSeconds
+- @returns {string}
+ */
+function formatUptime(totalSeconds) {
+    const detikTotal = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+    const hari  = Math.floor(detikTotal / 86400);
+    const jam   = Math.floor((detikTotal % 86400) / 3600);
+    const menit = Math.floor((detikTotal % 3600) / 60);
+    const detik = detikTotal % 60;
+
+    if (hari > 0) {
+        const bagian = [`${hari} hari`];
+        if (jam > 0) bagian.push(`${jam} jam`);
+        if (menit > 0) bagian.push(`${menit} menit`);
+        return bagian.join(' ');
+    }
+
+    if (jam > 0) {
+        const bagian = [`${jam} jam`];
+        if (menit > 0) bagian.push(`${menit} menit`);
+        return bagian.join(' ');
+    }
+
+    if (menit > 0) {
+        const bagian = [`${menit} menit`];
+        if (detik > 0) bagian.push(`${detik} detik`);
+        return bagian.join(' ');
+    }
+
+    return `${detik} detik`;
+}
+
+/**
+- @param {number} uptimeSeconds - Nilai dari process.uptime()
+- @returns {string}
+ */
+function msgInfo(uptimeSeconds) {
+    return `🤖 *CASHFLOW BOT*
 _Asisten pencatatan keuangan harian via WhatsApp_
 ━━━━━━━━━━━━━━━━━━━━━━━━
 
 👨‍💻 *Developer* : Zalz Development
-🌐 *Website*   : https://zalz.my.id
+🌐 *Website*   : https://about.zalz.my.id
 📸 *Instagram* : @syhrl04_
-💬 *WhatsApp*  : https://wa.me/6281263759994
+💬 *Email*     : syahril@mail.zalz.my.id
 
 ━━━━━━━━━━━━━━━━━━━━━━━━
-Ketik \`!panduan\` untuk melihat cara penggunaan lengkap.`;
+Ketik \`!panduan\` untuk melihat cara penggunaan lengkap.
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+_🟢 Bot aktif · Uptime: ${formatUptime(uptimeSeconds)}_`;
+}
 
 const MSG_FORMAT_SALAH = `❌ *Format Tidak Dikenali*
 
@@ -247,11 +292,11 @@ const MSG_HAPUS_BATAL = `🚫 *Proses hapus dibatalkan.*
 Tidak ada catatan yang dihapus.`;
 
 /**
- * Pesan saat terjadi collision (>1 UUID berawalan sama).
- * Menampilkan daftar pilihan bernomor untuk disambiguasi.
+- Pesan saat terjadi collision (>1 UUID berawalan sama).
+- Menampilkan daftar pilihan bernomor untuk disambiguasi.
  *
- * @param {Array<{id:string, nominal:number, tujuan:string, tanggal:string}>} matches
- * @returns {string}
+- @param {Array<{id:string, nominal:number, tujuan:string, tanggal:string}>} matches
+- @returns {string}
  */
 function msgHapusCollision(matches) {
     const daftar = matches
@@ -274,7 +319,6 @@ module.exports = {
     MSG_WELCOME,
     MSG_AKUN_BERHASIL,
     MSG_PANDUAN,
-    MSG_INFO,
     MSG_ERROR_DB,
     MSG_FORMAT_SALAH,
     MSG_USER_BELUM_DAFTAR,
@@ -284,5 +328,6 @@ module.exports = {
     MSG_HAPUS_BATAL,
     msgCatatBerhasil,
     msgRekap,
+    msgInfo,
     msgHapusCollision,
 };
