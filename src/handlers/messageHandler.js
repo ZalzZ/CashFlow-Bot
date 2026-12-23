@@ -207,7 +207,8 @@ const OWNER_COMMAND_PREFIXES = [
 - @returns {boolean}
  */
 function isOwnerCommand(bodyLower) {
-    return OWNER_COMMAND_PREFIXES.some((prefix) => bodyLower.startsWith(prefix));
+    const command = bodyLower.trim().split(/\s+/)[0];
+    return OWNER_COMMAND_PREFIXES.includes(command);
 }
 
 const POLA_HAPUS = /^!hapus\s+([0-9a-f]{8})$/i;
