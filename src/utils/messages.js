@@ -61,6 +61,17 @@ _Contoh penggunaan:_
 - \`!info\`    — Info bot, kontak & uptime
 
 ━━━━━━━━━━━━━━━━━━━━━━━━
+*📤 Export ke Excel (.xlsx)*
+
+- \`!export\`         — Semua riwayat transaksi
+- \`!export minggu\`  — 7 hari terakhir
+- \`!export bulan\`   — Bulan berjalan
+- \`!export MM/YYYY\` — Bulan & tahun tertentu
+
+_Contoh:_ \`!export 11/2026\` atau \`!export 9/2026\`
+_(Berisi 2 sheet: Rincian & Ringkasan Kategori. Jeda 60 detik per export.)_
+
+━━━━━━━━━━━━━━━━━━━━━━━━
 *🏷️ Kategori Otomatis*
 Bot akan otomatis mendeteksi kategori:
 🍽️ Makanan & Minuman
@@ -180,6 +191,62 @@ ${rincian}${catatan}`
 
 ━━━━━━━━━━━━━━━━━━━━━━━━
 \`!minggu\` · \`!bulan\` · \`!panduan\``;
+}
+
+// ─────────────────────────────────────────────
+// PESAN EXPORT EXCEL (!export)
+// ─────────────────────────────────────────────
+
+const MSG_EXPORT_PROSES = `⏳ *Menyiapkan file Excel Anda...*`;
+
+const MSG_EXPORT_SEDANG_DIPROSES = `⏳ *Permintaan export sebelumnya masih diproses.*
+
+Mohon tunggu sebentar sampai file selesai dikirim.`;
+
+const MSG_EXPORT_FORMAT_SALAH = `❌ *Format perintah export tidak valid.*
+
+Pilihan yang tersedia:
+- \`!export\` — Semua riwayat transaksi
+- \`!export minggu\` — 7 hari terakhir
+- \`!export bulan\` — Bulan berjalan
+- \`!export MM/YYYY\` — Bulan & tahun tertentu
+
+_Contoh:_ \`!export 11/2026\`, \`!export 09/2026\`, atau \`!export 9/2026\``;
+
+const MSG_EXPORT_GAGAL = `❌ *Gagal membuat atau mengirim file Excel.*
+
+Silakan coba lagi beberapa saat.`;
+
+/**
+- @param {number} sisaDetik
+ */
+function msgExportCooldown(sisaDetik) {
+    return `⏳ *Tunggu sebentar.*
+
+Fitur \`!export\` memiliki jeda *60 detik* antar permintaan.
+Silakan coba lagi dalam *${sisaDetik} detik*.`;
+}
+
+/**
+- @param {string} periodeSingkat
+ */
+function msgExportKosong(periodeSingkat) {
+    return `📭 *Tidak ada data pengeluaran.*
+
+Belum ada catatan pengeluaran untuk *${periodeSingkat}*, jadi file Excel tidak dibuat.`;
+}
+
+/**
+- @param {{ periodeLabel: string, totalTransaksi: number, totalNominal: number }} info
+ */
+function msgExportBerhasil({ periodeLabel, totalTransaksi, totalNominal }) {
+    return `✅ *Export Excel Berhasil!*
+
+📅 *Periode  :* ${periodeLabel}
+🧾 *Jumlah   :* ${totalTransaksi} transaksi
+💰 *Total    :* Rp ${formatRupiah(totalNominal)}
+
+_File berisi 2 sheet: Rincian Transaksi & Ringkasan Kategori._`;
 }
 
 // ─────────────────────────────────────────────
@@ -326,8 +393,15 @@ module.exports = {
     MSG_HAPUS_GAGAL,
     MSG_HAPUS_FORMAT_SALAH,
     MSG_HAPUS_BATAL,
+    MSG_EXPORT_PROSES,
+    MSG_EXPORT_SEDANG_DIPROSES,
+    MSG_EXPORT_FORMAT_SALAH,
+    MSG_EXPORT_GAGAL,
     msgCatatBerhasil,
     msgRekap,
     msgInfo,
     msgHapusCollision,
+    msgExportCooldown,
+    msgExportKosong,
+    msgExportBerhasil,
 };
